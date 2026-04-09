@@ -1,0 +1,33 @@
+# Single-node OpenSearch for running services on the host (matches default OPENSEARCH_URL).
+#
+#   npm run opensearch:local
+#   npm run dev:indexer
+#
+# Stop: npm run opensearch:local:down
+# Kafka: npm run kafka:local
+#
+# Image aligns with .devcontainer (3.x). Managed DigitalOcean OpenSearch may differ; avoid 3-only APIs in app code.
+
+services:
+  opensearch:
+    image: opensearchproject/opensearch:3.0.0
+    hostname: opensearch
+    ports:
+      - "127.0.0.1:9200:9200"
+      - "127.0.0.1:9300:9300"
+    environment:
+      - discovery.type=single-node
+      - "OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m"
+      - "DISABLE_INSTALL_DEMO_CONFIG=true"
+      - "DISABLE_SECURITY_PLUGIN=true"
+    volumes:
+      - opensearch-local-data:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 90s
+
+volumes:
+  opensearch-local-data:

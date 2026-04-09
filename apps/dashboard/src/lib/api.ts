@@ -2,28 +2,56 @@
  * API client for core-api
  */
 
-// Determine API base URL:
-// - Server-side (SSR): Use internal URL if available, otherwise construct from request
-// - Client-side: Use relative paths (same domain via App Platform routing)
+/** Loopback hosts: use IPv4 literal so fetch does not depend on ::1 / AAAA ordering. */
+const DEV_CORE_API_LOOPBACK = 'http://127.0.0.1:3001'
+
+function devCoreApiBaseFromBrowserHostname(hostname: string): string | null {
+  if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1') {
+    return DEV_CORE_API_LOOPBACK
+  }
+  // Same machine via LAN (next dev -H 0.0.0.0): core-api must be reachable on that host
+  if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(hostname)) {
+    return `http://${hostname}:3001`
+  }
+  if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname)) {
+    return `http://${hostname}:3001`
+  }
+  if (/^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(hostname)) {
+    return `http://${hostname}:3001`
+  }
+  return null
+}
+
+/**
+ * Resolve core-api base URL per request (not at module load).
+ *
+ * - Production browser: same-origin relative paths (empty base) unless NEXT_PUBLIC_API_URL is set.
+ * - `next dev`: loopback uses 127.0.0.1:3001; private LAN IPs use that host on port 3001.
+ */
 function getApiBase(): string {
-  // Server-side: check for internal URL first (App Platform VPC)
   if (typeof window === 'undefined') {
-    // CORE_API_INTERNAL_URL is set to ${core-api.PRIVATE_URL} in production
     if (process.env.CORE_API_INTERNAL_URL) {
       return process.env.CORE_API_INTERNAL_URL
     }
-    // Fallback for local development
     if (process.env.NEXT_PUBLIC_API_URL) {
       return process.env.NEXT_PUBLIC_API_URL
     }
-    // Last resort: use localhost for local dev
-    return 'http://localhost:3001'
+    if (process.env.NODE_ENV === 'development') {
+      return DEV_CORE_API_LOOPBACK
+    }
+    return DEV_CORE_API_LOOPBACK
   }
-  // Client-side: use relative paths (routed by App Platform ingress)
-  return process.env.NEXT_PUBLIC_API_URL || ''
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL
+  }
+  if (process.env.NODE_ENV === 'development') {
+    const fromHost = devCoreApiBaseFromBrowserHostname(window.location.hostname)
+    if (fromHost) {
+      return fromHost
+    }
+  }
+  return ''
 }
-
-const API_BASE = getApiBase()
 
 export interface Incident {
   id: string
@@ -98,7 +126,7 @@ export async function fetchIncidents(params?: {
   if (params?.limit) searchParams.set('limit', String(params.limit))
   if (params?.offset) searchParams.set('offset', String(params.offset))
 
-  const res = await fetch(`${API_BASE}/v1/incidents?${searchParams}`, {
+  const res = await fetch(`${getApiBase()}/v1/incidents?${searchParams}`, {
     cache: 'no-store',
   })
   if (!res.ok) throw new Error('Failed to fetch incidents')
@@ -106,7 +134,7 @@ export async function fetchIncidents(params?: {
 }
 
 export async function fetchIncident(id: string): Promise<IncidentDetail> {
-  const res = await fetch(`${API_BASE}/v1/incidents/${id}`, {
+  const res = await fetch(`${getApiBase()}/v1/incidents/${id}`, {
     cache: 'no-store',
   })
   if (!res.ok) throw new Error('Failed to fetch incident')
@@ -129,7 +157,7 @@ export async function searchEvents(params: {
   if (params.limit) searchParams.set('limit', String(params.limit))
   if (params.offset) searchParams.set('offset', String(params.offset))
 
-  const res = await fetch(`${API_BASE}/v1/search/events?${searchParams}`, {
+  const res = await fetch(`${getApiBase()}/v1/search/events?${searchParams}`, {
     cache: 'no-store',
   })
   if (!res.ok) throw new Error('Failed to search events')
@@ -174,7 +202,7 @@ export interface AIJob {
 }
 
 export async function fetchAIStats(): Promise<AIStats> {
-  const res = await fetch(`${API_BASE}/v1/ai/stats`, {
+  const res = await fetch(`${getApiBase()}/v1/ai/stats`, {
     cache: 'no-store',
   })
   if (!res.ok) throw new Error('Failed to fetch AI stats')
@@ -182,7 +210,7 @@ export async function fetchAIStats(): Promise<AIStats> {
 }
 
 export async function fetchAIActivity(limit = 20): Promise<{ activity: AIActivity[] }> {
-  const res = await fetch(`${API_BASE}/v1/ai/activity?limit=${limit}`, {
+  const res = await fetch(`${getApiBase()}/v1/ai/activity?limit=${limit}`, {
     cache: 'no-store',
   })
   if (!res.ok) throw new Error('Failed to fetch AI activity')
@@ -197,7 +225,7 @@ export async function fetchAIJobs(params?: {
   if (params?.status) searchParams.set('status', params.status)
   if (params?.limit) searchParams.set('limit', String(params.limit))
 
-  const res = await fetch(`${API_BASE}/v1/ai/jobs?${searchParams}`, {
+  const res = await fetch(`${getApiBase()}/v1/ai/jobs?${searchParams}`, {
     cache: 'no-store',
   })
   if (!res.ok) throw new Error('Failed to fetch AI jobs')
@@ -245,7 +273,7 @@ export interface TrendsResponse {
 }
 
 export async function fetchOverviewStats(): Promise<OverviewStats> {
-  const res = await fetch(`${API_BASE}/v1/metrics/overview`, {
+  const res = await fetch(`${getApiBase()}/v1/metrics/overview`, {
     cache: 'no-store',
   })
   if (!res.ok) throw new Error('Failed to fetch overview stats')
@@ -257,7 +285,7 @@ export async function fetchTrends(
   period: '1h' | '24h' | '7d' = '24h'
 ): Promise<TrendsResponse> {
   const res = await fetch(
-    `${API_BASE}/v1/metrics/trends?metric=${metric}&period=${period}`,
+    `${getApiBase()}/v1/metrics/trends?metric=${metric}&period=${period}`,
     { cache: 'no-store' }
   )
   if (!res.ok) throw new Error('Failed to fetch trends')

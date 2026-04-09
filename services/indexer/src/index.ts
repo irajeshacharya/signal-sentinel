@@ -13,9 +13,21 @@ let isShuttingDown = false;
 async function main(): Promise<void> {
   console.log('Starting indexer service...');
 
-  // Initialize OpenSearch index mapping
   console.log('Ensuring OpenSearch index exists...');
-  await initializeIndex();
+  try {
+    await initializeIndex();
+  } catch (err) {
+    const url =
+      process.env.OPENSEARCH_PRIVATE_URL || process.env.OPENSEARCH_URL || 'http://localhost:9200';
+    console.error(
+      `OpenSearch connection failed (${url}). ` +
+        'Nothing is listening there, or credentials/URL are wrong. ' +
+        'On the host: `npm run opensearch:local` (Docker), then retry. ' +
+        'In Dev Container: use `http://opensearch:9200` (see scripts/start-dev.sh).',
+    );
+    console.error(err);
+    process.exit(1);
+  }
 
   // Create bulk indexer
   const bulkIndexer = createBulkIndexer({

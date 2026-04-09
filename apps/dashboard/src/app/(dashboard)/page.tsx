@@ -32,9 +32,13 @@ export default function OverviewPage() {
   const [incidents, setIncidents] = useState<Incident[] | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [currentTime, setCurrentTime] = useState(new Date())
+  const [currentTime, setCurrentTime] = useState(() => new Date())
+  const [clockMounted, setClockMounted] = useState(false)
 
+  // Live clock only after mount — SSR time ≠ browser time and breaks hydration.
   useEffect(() => {
+    setClockMounted(true)
+    setCurrentTime(new Date())
     const timer = setInterval(() => setCurrentTime(new Date()), 1000)
     return () => clearInterval(timer)
   }, [])
@@ -89,8 +93,8 @@ export default function OverviewPage() {
               Last Update
             </span>
           </div>
-          <div className="font-mono text-sm text-foreground mt-0.5">
-            {formatTime(currentTime)}
+          <div className="font-mono text-sm text-foreground mt-0.5 tabular-nums">
+            {clockMounted ? formatTime(currentTime) : "—:—:—"}
           </div>
         </div>
       </div>
